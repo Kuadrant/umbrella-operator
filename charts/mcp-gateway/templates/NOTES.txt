@@ -1,0 +1,29 @@
+1. Check the status of your deployment:
+  kubectl get pods -n {{ .Release.Namespace }} -l "app.kubernetes.io/name=mcp-gateway"
+
+2. Verify the broker-router deployment:
+  kubectl get deployment mcp-gateway -n {{ .Release.Namespace }}
+
+3. Verify EnvoyFilter was created (in the Gateway namespace):
+  kubectl get envoyfilter -n {{ .Values.targetRef.namespace }} -l app.kubernetes.io/managed-by=mcp-gateway-controller
+
+4. Connect MCP servers by creating MCPServerRegistration resources:
+  kubectl apply -f - <<EOF
+  apiVersion: mcp.kuadrant.io/v1alpha1
+  kind: MCPServerRegistration
+  metadata:
+    name: my-mcp-server
+    namespace: {{ .Release.Namespace }}
+  spec:
+    prefix: "myserver_"
+    targetRef:
+      group: "gateway.networking.k8s.io"
+      kind: "HTTPRoute"
+      name: "my-server-route"
+  EOF
+
+{{- if .Values.publicHost }}
+5. Access your MCP Gateway at: http://{{ .Values.publicHost }}:{{ .Values.gateway.port }}/mcp
+{{- end }}
+
+For more information, visit: https://github.com/Kuadrant/mcp-gateway

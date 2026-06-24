@@ -1,0 +1,99 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mcp-gateway
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "mcp-gateway.brokerRouterLabels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.broker.replicas }}
+  selector:
+    matchLabels:
+      {{- include "mcp-gateway.brokerRouterSelectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "mcp-gateway.brokerRouterSelectorLabels" . | nindent 8 }}
+    spec:
+      serviceAccountName: mcp-gateway
+      automountServiceAccountToken: false
+      containers:
+        - name: mcp-gateway
+          image: {{ include "mcp-gateway.image" . }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command:
+            - ./mcp_gateway
+            - --mcp-broker-public-address=0.0.0.0:8080
+            - --mcp-gateway-private-host={{ include "mcp-gateway.privateHost" . }}
+            - --mcp-gateway-config=/config/config.yaml
+            - --mcp-check-interval={{ .Values.backendPingIntervalSeconds }}
+            {{- if .Values.publicHost }}
+            - --mcp-gateway-public-host={{ .Values.publicHost }}
+            {{- end }}
+            {{- if eq .Values.urlElicitation "Enabled" }}
+            - --enable-url-elicitation
+            {{- end }}
+            {{- if .Values.broker.logLevel }}
+            - --log-level={{ .Values.broker.logLevel }}
+            {{- end }}
+          env:
+            - name: GATEWAY_SIGNING_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: mcp-gateway-session-signing-key
+                  key: key
+            {{- if .Values.trustedHeadersKey.enabled }}
+            - name: TRUSTED_HEADER_PUBLIC_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.trustedHeadersKey.secretName }}
+                  key: key
+            {{- end }}
+            {{- if .Values.sessionStore.enabled }}
+            - name: CACHE_CONNECTION_STRING
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.sessionStore.secretName }}
+                  key: CACHE_CONNECTION_STRING
+            {{- end }}
+            {{- if .Values.oauthProtectedResource.enabled }}
+            - name: OAUTH_RESOURCE_NAME
+              value: {{ .Values.oauthProtectedResource.resourceName | default "MCP Server" | quote }}
+            - name: OAUTH_RESOURCE
+              value: {{ .Values.oauthProtectedResource.resource | default (printf "https://%s/mcp" .Values.publicHost) | quote }}
+            - name: OAUTH_AUTHORIZATION_SERVERS
+              value: {{ join "," .Values.oauthProtectedResource.authorizationServers | quote }}
+            - name: OAUTH_BEARER_METHODS_SUPPORTED
+              value: {{ join "," (.Values.oauthProtectedResource.bearerMethodsSupported | default (list "header")) | quote }}
+            - name: OAUTH_SCOPES_SUPPORTED
+              value: {{ join "," (.Values.oauthProtectedResource.scopesSupported | default (list "basic")) | quote }}
+            {{- end }}
+          ports:
+            - name: http
+              containerPort: 8080
+              protocol: TCP
+            - name: grpc
+              containerPort: 50051
+              protocol: TCP
+            - name: config
+              containerPort: 8181
+              protocol: TCP
+          volumeMounts:
+            - name: config-volume
+              mountPath: /config
+              readOnly: true
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: http
+              scheme: HTTP
+            initialDelaySeconds: 5
+            timeoutSeconds: 1
+            periodSeconds: 10
+            successThreshold: 1
+            failureThreshold: 3
+      volumes:
+        - name: config-volume
+          secret:
+            secretName: mcp-gateway-config
+            defaultMode: 420

@@ -1,0 +1,67 @@
+# MCPGatewayExtension spec fields — umbrella operator maps CR spec to these values
+targetRef:
+  group: gateway.networking.k8s.io
+  kind: Gateway
+  name: mcp-gateway
+  namespace: gateway-system
+  sectionName: mcp
+
+publicHost: ""
+privateHost: ""
+backendPingIntervalSeconds: 60
+httpRouteManagement: Enabled
+urlElicitation: Disabled
+
+trustedHeadersKey:
+  enabled: false
+  secretName: ""
+
+sessionStore:
+  enabled: false
+  secretName: ""
+
+oauthProtectedResource:
+  enabled: false
+  authorizationServers: []
+  resourceName: ""
+  resource: ""
+  bearerMethodsSupported: []
+  scopesSupported: []
+
+# Workload images
+image:
+  repository: ghcr.io/kuadrant/mcp-gateway
+  tag: ""
+  pullPolicy: IfNotPresent
+
+imageController:
+  repository: ghcr.io/kuadrant/mcp-controller
+  tag: ""
+  pullPolicy: IfNotPresent
+
+# Controller (kept for MCPServerRegistration/MCPVirtualServer reconciliation)
+controller:
+  enabled: true
+
+# Broker workload settings
+broker:
+  logLevel: ""
+  replicas: 1
+
+# Gateway resource (optional, for dev/kind setups)
+gateway:
+  create: false
+  name: mcp-gateway
+  namespace: gateway-system
+  gatewayClassName: istio
+  port: 8080
+  internalHostPattern: "*.mcp.local"
+  allowedRoutes:
+    from: All
+  additionalListeners: []
+  nodePort:
+    create: false
+    mcpPort: 30071
+    statusPort:
+      enabled: false
+      nodePort: null

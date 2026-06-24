@@ -1,0 +1,47 @@
+apiVersion: networking.istio.io/v1alpha3
+kind: EnvoyFilter
+metadata:
+  name: {{ include "mcp-gateway.envoyFilterName" . }}
+  namespace: {{ .Values.targetRef.namespace }}
+  labels:
+    app.kubernetes.io/name: mcp-gateway
+    app.kubernetes.io/managed-by: mcp-gateway-controller
+    mcp.kuadrant.io/extension-name: {{ .Release.Name }}
+    mcp.kuadrant.io/extension-namespace: {{ .Release.Namespace }}
+    istio.io/rev: default
+spec:
+  workloadSelector:
+    labels:
+      gateway.networking.k8s.io/gateway-name: {{ .Values.targetRef.name }}
+  configPatches:
+    - applyTo: HTTP_FILTER
+      match:
+        context: GATEWAY
+        listener:
+          portNumber: {{ .Values.gateway.port }}
+          filterChain:
+            filter:
+              name: envoy.filters.network.http_connection_manager
+              subFilter:
+                name: envoy.filters.http.router
+      patch:
+        operation: INSERT_FIRST
+        value:
+          name: envoy.filters.http.ext_proc
+          typed_config:
+            "@type": type.googleapis.com/envoy.extensions.filters.http.ext_proc.v3.ExternalProcessor
+            failure_mode_allow: false
+            allow_mode_override: true
+            mutation_rules:
+              allow_all_routing: true
+            message_timeout: 10s
+            processing_mode:
+              request_header_mode: SEND
+              response_header_mode: SEND
+              request_body_mode: STREAMED
+              response_body_mode: NONE
+              request_trailer_mode: SKIP
+              response_trailer_mode: SKIP
+            grpc_service:
+              envoy_grpc:
+                cluster_name: outbound|50051||mcp-gateway.{{ .Release.Namespace }}.svc.cluster.local
